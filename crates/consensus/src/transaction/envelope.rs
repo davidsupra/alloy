@@ -876,45 +876,16 @@ mod serde_from {
         pub tx: Signed<TxLegacy>,
     }
 
-    #[derive(Debug)]
+    #[derive(Debug, serde::Deserialize)]
+    #[serde(
+        untagged,
+        bound(
+            deserialize = "Eip4844: Clone + RlpEcdsaEncodableTx + serde::Serialize + serde::de::DeserializeOwned"
+        )
+    )]
     pub(crate) enum MaybeTaggedTxEnvelope<Eip4844> {
         Tagged(TaggedTxEnvelope<Eip4844>),
         Untagged(UntaggedLegacy),
-    }
-
-    // Manually modified derived serde(untagged) to preserve the error of the [`TaggedTxEnvelope`]
-    // attempt. Note: This use private serde API
-    impl<'de, Eip4844> serde::Deserialize<'de> for MaybeTaggedTxEnvelope<Eip4844>
-    where
-        Eip4844: Clone + RlpEcdsaEncodableTx + serde::Serialize + serde::de::DeserializeOwned,
-    {
-        fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-        where
-            D: serde::Deserializer<'de>,
-        {
-            let content = serde::__private::de::Content::deserialize(deserializer)?;
-            let deserializer =
-                serde::__private::de::ContentRefDeserializer::<D::Error>::new(&content);
-
-            let tagged_res =
-                TaggedTxEnvelope::deserialize(deserializer).map(MaybeTaggedTxEnvelope::Tagged);
-
-            if tagged_res.is_ok() {
-                // return tagged if successful
-                return tagged_res;
-            }
-
-            // proceed with untagged legacy
-            if let Ok(val) =
-                UntaggedLegacy::deserialize(deserializer).map(MaybeTaggedTxEnvelope::Untagged)
-            {
-                return Ok(val);
-            }
-
-            // return the original error, which is more useful than the untagged error
-            //  > "data did not match any variant of untagged enum MaybeTaggedTxEnvelope"
-            tagged_res
-        }
     }
 
     #[derive(Debug, serde::Serialize, serde::Deserialize)]
